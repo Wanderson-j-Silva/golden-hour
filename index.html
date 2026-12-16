@@ -133,6 +133,7 @@ select{appearance:none;-webkit-appearance:none;padding-right:36px;background-ima
 .amt{font:700 34px var(--fh);text-align:center;min-height:64px;letter-spacing:-.02em}
 .catg{display:grid;grid-template-columns:repeat(auto-fill,minmax(98px,1fr));gap:8px}
 .catg button{min-height:52px;border-radius:14px;border:1px solid var(--line);background:var(--panel2);font:700 13px var(--fd);cursor:pointer;padding:6px;line-height:1.2}
+.catg .newc{border-style:dashed;color:var(--sig);background:none}
 .catg button.on{background:var(--grad);color:var(--on-grad);border-color:transparent}
 .chart{width:100%;height:240px;display:block}
 .scroll{overflow-x:auto}
@@ -573,13 +574,21 @@ function txHtml(){
   return '<h2>'+(MD.ed?'Editar lançamento':(t.inc?'Anotar entrada':'Anotar gasto'))+'</h2><div class="form">'+
     '<div class="chips"><button type="button" class="chip '+(!t.inc?'on':'')+'" data-a="tinc" data-v="0">Gasto</button><button type="button" class="chip '+(t.inc?'on':'')+'" data-a="tinc" data-v="1">Entrada extra</button></div>'+
     '<input id="t_amt" class="amt" inputmode="decimal" placeholder="R$ 0,00" value="'+esc(money(t.amt))+'" autofocus>'+
-    (t.inc?'':'<div><div class="lbl" style="margin-bottom:8px">Categoria</div><div class="catg">'+cats+'</div></div>')+
+    (t.inc?'':'<div><div class="lbl" style="margin-bottom:8px">Categoria</div><input id="t_q" class="sm-in" placeholder="Buscar ou criar categoria" autocomplete="off" style="margin-bottom:8px"><div class="catg" id="t_cg">'+cats+'<button type="button" class="newc" data-a="tnew" id="t_new">+ Nova categoria</button></div></div>')+
     '<div><div class="lbl" style="margin-bottom:8px">'+(t.inc?'Entrou em':'Pagou com')+'</div><div class="chips">'+pays.filter(function(p){return !t.inc||p[0].indexOf('c:')<0;}).map(function(p){return '<button type="button" class="chip '+(t.pay===p[0]?'on':'')+'" data-a="tpay" data-p="'+esc(p[0])+'">'+esc(p[1])+'</button>';}).join('')+'</div></div>'+
     '<div class="f2">'+fld('Data',inp('t_d',t.d,'type="date"'))+(isCard?fld('Parcelas','<select id="t_n">'+Array.from({length:24},function(_,i){return '<option value="'+(i+1)+'"'+((t.n||1)===i+1?' selected':'')+'>'+(i===0?'À vista':(i+1)+'x')+'</option>';}).join('')+'</select>'):'<div></div>')+'</div>'+
     fld('Descrição (opcional)',inp('t_desc',t.desc,'placeholder="Ex.: mercado do mês" maxlength="60"'))+
     (isCard?'<p class="note" id="t_hint"></p>':'')+
     '</div><div class="acts">'+(MD.ed?'<button class="ghost danger" data-a="tdel">Excluir</button>':'<button class="ghost" data-a="close">Cancelar</button>')+'<button class="btn" data-a="tsave">Salvar</button></div>';
 }
+function nrm(s){return String(s||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim();}
+function catFilter(){var q=nrm(val('t_q')),g=document.getElementById('t_cg');if(!g)return;var exact=false;
+  g.querySelectorAll('[data-a=tcat]').forEach(function(b){var n=nrm(b.textContent),ok=!q||n.indexOf(q)>-1||q.split(' ').every(function(w){return n.indexOf(w)>-1;});b.style.display=ok?'':'none';if(n===q)exact=true;});
+  var nb=document.getElementById('t_new');if(nb)nb.textContent=q&&!exact?'+ Criar "'+val('t_q').trim().slice(0,30)+'"':'+ Nova categoria';}
+function catNew(){var q=val('t_q').trim();if(!q){var i=document.getElementById('t_q');if(i){i.focus();i.placeholder='Digite o nome da nova categoria';}return;}
+  var ex=S.p.cats.filter(function(c){return nrm(c.name)===nrm(q);})[0];txSync();
+  if(ex)MD.t.cat=ex.id;else{var nm=q.charAt(0).toUpperCase()+q.slice(1,30),c={id:uid(),name:nm,budget:0,pay:MD.t.pay||'pix'};S.p.cats.push(c);saveP();MD.t.cat=c.id;toast('Categoria "'+nm+'" criada');}
+  txRe();}
 function txSync(){var t=MD.t;t.amt=num(val('t_amt'))||t.amt;if(val('t_amt')==='')t.amt='';t.d=val('t_d')||t.d;t.desc=val('t_desc');var n=document.getElementById('t_n');if(n)t.n=+n.value;}
 function txRe(){txSync();$('#modal .dlg').innerHTML=txHtml();hint();}
 function hint(){var h=document.getElementById('t_hint');if(!h)return;var t=MD.t,c=payCard(S.p,t.pay);if(!c)return;var d=dueFor(c,pn(val('t_d')||t.d)),n=+val('t_n')||1;h.textContent='Cai na fatura que vence em '+br(d)+(n>1?' e segue até '+br(shiftDue(c,d,n-1)):'')+'.';}
@@ -956,6 +965,7 @@ document.addEventListener('click',function(e){
     case 'tpay':txSync();MD.t.pay=el.dataset.p;if(MD.t.pay.indexOf('c:')<0)MD.t.n=1;txRe();break;
     case 'tinc':txSync();MD.t.inc=el.dataset.v==='1';if(MD.t.inc&&MD.t.pay.indexOf('c:')===0)MD.t.pay='pix';txRe();break;
     case 'tsave':txSave();break;
+    case 'tnew':catNew();break;
     case 'tdel':delTx(MD.t.id);closeM();render();toast('Lançamento excluído');break;
     case 'close':closeM();break;
     case 'pay':payModal(el.dataset.k);break;
@@ -1001,9 +1011,9 @@ document.addEventListener('click',function(e){
     case 'oorm':obRead();o.p.cats.splice(+el.dataset.i,1);render();break;
   }
 });
-document.addEventListener('input',function(e){if(e.target&&(e.target.id==='t_d'))hint();});
+document.addEventListener('input',function(e){if(!e.target)return;if(e.target.id==='t_d')hint();if(e.target.id==='t_q')catFilter();});
 document.addEventListener('change',function(e){if(!e.target)return;if(e.target.id==='t_n')hint();if(e.target.id==='fx_in'){fxFiles(e.target.files);e.target.value='';}if(e.target.id==='fx_card'){FX.card=e.target.value;fxSave();}if(e.target.id==='bk_f'&&e.target.files[0]){e.target.files[0].text().then(function(t){var ta=document.getElementById('bk_t');if(ta)ta.value=t.trim();toast('Arquivo carregado: toque em Restaurar');});}});
-document.addEventListener('keydown',function(e){if(e.key==='Escape'&&MD)closeM();if(e.key==='Enter'&&MD&&e.target.tagName==='INPUT'){var b=$('#modal .acts .btn');if(b){e.preventDefault();b.click();}}});
+document.addEventListener('keydown',function(e){if(e.key==='Escape'&&MD)closeM();if(e.key==='Enter'&&MD&&e.target.id==='t_q'){e.preventDefault();var vis=Array.from(document.querySelectorAll('#t_cg [data-a=tcat]')).filter(function(b){return b.style.display!=='none';});if(val('t_q').trim()&&vis.length===1)vis[0].click();else catNew();return;}if(e.key==='Enter'&&MD&&e.target.tagName==='INPUT'){var b=$('#modal .acts .btn');if(b){e.preventDefault();b.click();}}});
 window.addEventListener('hashchange',function(){var h=location.hash.slice(1);if(h&&h!==S.view&&VIEWS.some(function(v){return v[0]===h;})){S.view=h;render();}});
 
 /* ================= início ================= */
