@@ -1,9 +1,9 @@
 /* Funciona offline: tenta a rede primeiro e, sem internet, usa a última cópia guardada. */
-var C = 'goldenhour-v1';
+var C = 'goldenhour-v2';
 self.addEventListener('install', function (e) {
   self.skipWaiting();
   e.waitUntil(caches.open(C).then(function (c) {
-    return c.addAll(['./', 'index.html', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png']);
+    return c.addAll(['./', 'index.html', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'lib/pdf.min.js', 'lib/pdf.worker.min.js']);
   }));
 });
 self.addEventListener('activate', function (e) {
