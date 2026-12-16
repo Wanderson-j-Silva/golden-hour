@@ -245,7 +245,8 @@ function schedule(P,txs,from,to){
     if(d.kind==='parc'){var f=ymd(pn(d.first));for(var i=0;i<(d.n|0);i++){var q=addM(f[0],f[1],i),dd=cd(q[0],q[1],f[2]);if(d.folha){var pd=incDay(P,q[0],q[1]);if(pd!==null)dd=pd;}it.push({key:'d:'+d.id+':'+i,n:dd,amt:-d.inst,lab:d.name+' '+(i+1)+'/'+d.n,kind:'dívida',auto:!!d.auto,debt:d.id,k:i});}}
     else (d.pays||[]).forEach(function(p){it.push({key:'p:'+d.id+':'+p.id,n:pn(p.date),amt:-p.amt,lab:d.name,kind:'dívida',auto:false,debt:d.id});});
   });
-  P.events.forEach(function(e){it.push({key:'e:'+e.id,n:pn(e.date),amt:+e.amt,lab:e.name,kind:e.amt>0?'renda':'conta',auto:e.auto!=null?!!e.auto:e.amt>0});});
+  P.events.forEach(function(e){var n0=pn(e.date);if(!isFinite(n0))return;var a0=ymd(n0),yEnd=ymd(to)[0];
+    for(var y=a0[0];y<=(e.yearly?yEnd:a0[0]);y++){var n=cd(y,a0[1],a0[2]);it.push({key:'e:'+e.id+(y===a0[0]?'':':'+y),n:n,amt:+e.amt,lab:e.name+(e.yearly&&y!==a0[0]?' ('+y+')':''),kind:e.amt>0?'renda':'conta',auto:e.auto!=null?!!e.auto:e.amt>0});}});
   return it.filter(function(x){return isFinite(x.n)&&x.amt!==0;});
 }
 
@@ -612,6 +613,8 @@ function balSave(){var s=val('b_v');if(String(s).trim()===''){toast('Digite o sa
   S.p.cash={bal:r2(v),date:iso(todayN()),ts:Date.now()};saveP();markDay(todayN());award('bal:'+iso(todayN()),10,'Saldo conferido');closeM();render();}
 
 /* ---------- editores de lista ---------- */
+var EVP=[['IPVA',-1,1,1],['Licenciamento',-1,1,0],['Revisão do carro',-1,1,0],['Seguro anual',-1,1,0],['Troca de pneus',-1,0,0],['Matrícula escolar',-1,1,1],['Material escolar',-1,1,1],['Presentes de fim de ano',-1,1,12],['13º salário',1,1,12],['Férias',1,1,0],['Restituição do IR',1,1,5]];
+function evPreset(i){var p=EVP[i],t=todayN(),a=ymd(t),mo=p[3]||(a[1]%12)+1,y=a[0];var dd=p[3]===12?20:15,d=cd(y,mo,dd);if(d<=t)d=cd(y+1,mo,dd);return {id:uid(),name:p[0],date:iso(d),amt:0,yearly:!!p[2],sign:p[1]};}
 var ED={
   inc:{t:'Renda',k:'incomes',add:function(){return {id:uid(),name:'Salário',amount:0,rule:'du',day:5,sat:true};},
     row:function(x,i){return '<div class="card" style="padding:12px;margin-bottom:10px"><div class="f2">'+fld('Nome',inp('e_name_'+i,x.name))+fld('Valor líquido',inp('e_amount_'+i,money(x.amount),'inputmode="decimal"'))+'</div><div class="f3" style="margin-top:10px">'+
@@ -624,17 +627,17 @@ var ED={
     read:function(x,i){x.name=val('e_name_'+i)||'Cartão';x.close=Math.max(1,Math.min(31,+val('e_close_'+i)||1));x.due=Math.max(1,Math.min(31,+val('e_due_'+i)||10));x.auto=chk('e_auto_'+i);}},
   bill:{t:'Contas fixas',k:'bills',add:function(){return {id:uid(),name:'',amount:0,day:10,auto:false,until:''};},
     row:function(x,i){return '<div class="card" style="padding:12px;margin-bottom:10px"><div class="f3">'+fld('Conta',inp('e_name_'+i,x.name,'placeholder="Ex.: Internet"'))+fld('Valor por mês',inp('e_amount_'+i,money(x.amount),'inputmode="decimal"'))+fld('Vence dia',inp('e_day_'+i,x.day,'type="number" min="1" max="31" inputmode="numeric"'))+'</div>'+
-      '<div class="f2" style="margin-top:10px">'+fld('Última cobrança (opcional)',inp('e_until_'+i,x.until,'type="month"'))+'<label class="row note" style="align-self:end;min-height:44px"><input type="checkbox" id="e_auto_'+i+'"'+(x.auto?' checked':'')+'> Débito automático</label></div><div class="row" style="margin-top:8px;justify-content:flex-end"><button class="ghost sm danger" data-a="erm" data-i="'+i+'">Remover</button></div></div>';},
-    read:function(x,i){x.name=val('e_name_'+i)||'Conta';x.amount=r2(num(val('e_amount_'+i)));x.day=Math.max(1,Math.min(31,+val('e_day_'+i)||10));x.until=val('e_until_'+i);x.auto=chk('e_auto_'+i);}},
+      '<div class="f2" style="margin-top:10px">'+fld('Primeira cobrança (opcional)',inp('e_from_'+i,x.from||'','type="month"'))+fld('Última cobrança (opcional)',inp('e_until_'+i,x.until,'type="month"'))+'</div><label class="row note" style="margin-top:8px;min-height:44px"><input type="checkbox" id="e_auto_'+i+'"'+(x.auto?' checked':'')+'> Débito automático</label><div class="row" style="margin-top:8px;justify-content:flex-end"><button class="ghost sm danger" data-a="erm" data-i="'+i+'">Remover</button></div></div>';},
+    read:function(x,i){x.name=val('e_name_'+i)||'Conta';x.amount=r2(num(val('e_amount_'+i)));x.day=Math.max(1,Math.min(31,+val('e_day_'+i)||10));x.from=val('e_from_'+i);x.until=val('e_until_'+i);x.auto=chk('e_auto_'+i);}},
   cat:{t:'Orçamento por categoria',k:'cats',add:function(){return {id:uid(),name:'Nova categoria',budget:0,pay:'pix'};},
     pre:function(){return '<div class="card" style="padding:12px;margin-bottom:12px">'+fld('O ciclo do orçamento começa no dia',inp('e_cyc',S.p.cycleDay,'type="number" min="1" max="28" inputmode="numeric"'))+'<p class="note" style="margin-top:6px">Dica: use o dia de fechamento do cartão principal. Assim cada ciclo é uma fatura.</p></div>';},
     readPre:function(){S.p.cycleDay=Math.max(1,Math.min(28,+val('e_cyc')||1));},
     row:function(x,i){return '<div class="card" style="padding:12px;margin-bottom:10px"><div class="f3">'+fld('Categoria',inp('e_name_'+i,x.name))+fld('Por ciclo',inp('e_budget_'+i,money(x.budget),'inputmode="decimal" placeholder="0"'))+fld('Costuma pagar com','<select id="e_pay_'+i+'">'+payOpts(x.pay)+'</select>')+'</div><div class="f2" style="margin-top:10px">'+fld('Como gasta (fora do cartão)','<select id="e_lump_'+i+'"><option value="0"'+(x.lump?'':' selected')+'>Aos poucos no ciclo</option><option value="1"'+(x.lump?' selected':'')+'>Tudo de uma vez, quando o salário cai</option></select>')+'<div></div></div><div class="row" style="margin-top:8px;justify-content:flex-end"><button class="ghost sm danger" data-a="erm" data-i="'+i+'">Remover</button></div></div>';},
     read:function(x,i){x.name=val('e_name_'+i)||'Categoria';x.budget=r2(num(val('e_budget_'+i)));x.pay=val('e_pay_'+i)||'pix';x.lump=val('e_lump_'+i)==='1';}},
   evt:{t:'Entradas e saídas eventuais',k:'events',add:function(){return {id:uid(),name:'',date:iso(todayN()+30),amt:0};},
-    pre:function(){return '<p class="note" style="margin-bottom:12px">Valor positivo entra (13º, férias, restituição); negativo sai (IPVA, matrícula, presente). Entradas contam como recebidas na data; saídas esperam você marcar "Paguei".</p>';},
-    row:function(x,i){return '<div class="card" style="padding:12px;margin-bottom:10px"><div class="f3">'+fld('O quê',inp('e_name_'+i,x.name,'placeholder="Ex.: 13º salário"'))+fld('Data',inp('e_date_'+i,x.date,'type="date"'))+fld('Valor (− se sai)',inp('e_amt_'+i,x.amt?String(r2(x.amt)).replace('.',','):'','inputmode="decimal" placeholder="-140"'))+'</div><div class="row" style="margin-top:8px;justify-content:flex-end"><button class="ghost sm danger" data-a="erm" data-i="'+i+'">Remover</button></div></div>';},
-    read:function(x,i){x.name=val('e_name_'+i)||'Evento';x.date=val('e_date_'+i)||x.date;var s=val('e_amt_'+i);x.amt=r2(num(s)*(/^\s*-/.test(s)?-1:1));if(/^\s*-/.test(s))x.amt=-Math.abs(x.amt);}}
+    pre:function(){return '<p class="note" style="margin-bottom:10px">Valor positivo entra (13º, férias, restituição); negativo sai (IPVA, revisão, matrícula). Entradas contam como recebidas na data; saídas esperam você marcar "Paguei". Parcelado todo mês (IPVA em 10x)? Use Contas fixas com primeira e última cobrança.</p><div class="lbl" style="margin-bottom:8px">Atalhos</div><div class="chips" style="margin-bottom:14px">'+EVP.map(function(p,i){return '<button type="button" class="chip" data-a="evp" data-i="'+i+'">'+p[0]+'</button>';}).join('')+'</div>';},
+    row:function(x,i){return '<div class="card" style="padding:12px;margin-bottom:10px"><div class="f3">'+fld('O quê',inp('e_name_'+i,x.name,'placeholder="Ex.: 13º salário"'))+fld('Data',inp('e_date_'+i,x.date,'type="date"'))+fld('Valor (− se sai)',inp('e_amt_'+i,x.amt?String(r2(x.amt)).replace('.',','):'','inputmode="decimal" placeholder="'+(x.sign>0?'1000':'-140')+'"'))+'</div><div class="row" style="margin-top:8px"><label class="row note sp"><input type="checkbox" id="e_yr_'+i+'"'+(x.yearly?' checked':'')+'> Repete todo ano</label><button class="ghost sm danger" data-a="erm" data-i="'+i+'">Remover</button></div></div>';},
+    read:function(x,i){x.name=val('e_name_'+i)||'Evento';x.date=val('e_date_'+i)||x.date;var s=val('e_amt_'+i);x.amt=r2(num(s)*(/^\s*-/.test(s)?-1:1));if(/^\s*-/.test(s))x.amt=-Math.abs(x.amt);else if(x.sign<0&&x.amt>0)x.amt=-x.amt;x.yearly=chk('e_yr_'+i);delete x.sign;}}
 };
 function edOpen(kind){var E=ED[kind];MD={kind:kind,list:JSON.parse(JSON.stringify(S.p[E.k]))};edDraw();}
 function edDraw(){var E=ED[MD.kind];openM('<h2>'+E.t+'</h2>'+(E.pre?E.pre():'')+'<div id="edl">'+MD.list.map(E.row).join('')+'</div><button class="ghost" style="width:100%" data-a="eadd">+ Adicionar</button><div class="acts"><button class="ghost" data-a="close">Cancelar</button><button class="btn" data-a="esave">Salvar</button></div>');}
@@ -682,7 +685,9 @@ function copyTxt(s,ok){function done(){toast(ok||'Copiado');}function fb(){var t
   try{if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(s).then(done,fb);else fb();}catch(e){fb();}}
 function bkpModal(restore){MD={restore:restore};var j=restore?'':JSON.stringify({app:'goldenhour',v:1,p:S.p,g:S.g,m:S.m});
   openM('<h2>'+(restore?'Restaurar backup':'Copiar backup')+'</h2><p class="sub">'+(restore?'Cole o texto do backup. Ele substitui tudo que está aqui.':'Guarde esse texto (no bloco de notas, no e-mail). Para voltar, use Restaurar.')+'</p><textarea id="bk_t" style="margin-top:12px" '+(restore?'placeholder="{&quot;app&quot;:&quot;goldenhour&quot;…"':'readonly')+'>'+esc(j)+'</textarea>'+
-  '<div class="acts"><button class="ghost" data-a="close">Fechar</button>'+(restore?'<button class="btn" data-a="bkr">Restaurar</button>':'<button class="btn" data-a="bkc">Copiar</button>')+'</div>');}
+  (restore?'<label class="ghost" style="margin-top:10px;width:100%;cursor:pointer"><input type="file" id="bk_f" accept=".txt,.json,text/plain,application/json" style="display:none">Escolher arquivo de backup</label>':'')+
+  '<div class="acts"><button class="ghost" data-a="close">Fechar</button>'+(restore?'<button class="btn" data-a="bkr">Restaurar</button>':(window.claude&&window.claude.use?'':'<button class="ghost" data-a="bkd">Baixar arquivo</button>')+'<button class="btn" data-a="bkc">Copiar</button>')+'</div>');}
+function bkDownload(){try{var b=new Blob([val('bk_t')],{type:'text/plain'}),a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='golden-hour-backup-'+iso(todayN())+'.txt';document.body.appendChild(a);a.click();setTimeout(function(){URL.revokeObjectURL(a.href);a.remove();},500);}catch(e){toast('Não deu para baixar; use Copiar');}}
 function bkRestore(){try{var o=JSON.parse(val('bk_t'));if(!o||(o.app!=='sobra'&&o.app!=='goldenhour')||!o.p)throw 0;S.p=normP(o.p);S.g=normG(o.g);S.m=o.m||{};S.p.u=Date.now();S.g.u=Date.now();dirty.add('profile');dirty.add('game');Object.keys(S.m).forEach(function(k){S.m[k].u=Date.now();dirty.add('m-'+k);});persist();closeM();S.view='hoje';render();toast('Backup restaurado');}catch(e){toast('Esse texto não é um backup do Golden Hour');}}
 function wipeModal(){MD={};openM('<h2>Apagar tudo?</h2><p class="sub">Some o perfil, os lançamentos e o progresso deste aparelho'+(coll?' e da sua conta do Claude':'')+'. Copie o backup antes se quiser voltar depois.</p><div class="acts"><button class="ghost" data-a="close">Cancelar</button><button class="btn" style="background:#ff5c7a" data-a="wipeok">Apagar</button></div>');}
 function wipe(){var ids=['profile','game'].concat(Object.keys(S.m).map(function(k){return 'm-'+k;}));if(coll)ids.forEach(function(id){try{coll.doc(id).delete();}catch(e){}});dirty.clear();S.p=newProfile();S.g=newGame();S.m={};S.ob=null;try{localStorage.removeItem(LS);}catch(e){}closeM();render();}
@@ -961,6 +966,8 @@ document.addEventListener('click',function(e){
     case 'eprof':profModal();break;case 'pfsave':profSave();break;
     case 'einc':edOpen('inc');break;case 'ecard':edOpen('card');break;case 'ebill':edOpen('bill');break;case 'ecat':edOpen('cat');break;case 'eevt':edOpen('evt');break;
     case 'eadd':edRead();MD.list.push(ED[MD.kind].add());edDraw();break;
+    case 'evp':edRead();MD.list.push(evPreset(+el.dataset.i));edDraw();setTimeout(function(){var x=document.getElementById('e_amt_'+(MD.list.length-1));if(x){x.scrollIntoView({block:'center'});x.focus();}},60);break;
+    case 'bkd':bkDownload();break;
     case 'erm':edRead();MD.list.splice(+el.dataset.i,1);edDraw();break;
     case 'esave':edSave();break;
     case 'dnew':debtModal();break;
@@ -995,7 +1002,7 @@ document.addEventListener('click',function(e){
   }
 });
 document.addEventListener('input',function(e){if(e.target&&(e.target.id==='t_d'))hint();});
-document.addEventListener('change',function(e){if(!e.target)return;if(e.target.id==='t_n')hint();if(e.target.id==='fx_in'){fxFiles(e.target.files);e.target.value='';}if(e.target.id==='fx_card'){FX.card=e.target.value;fxSave();}});
+document.addEventListener('change',function(e){if(!e.target)return;if(e.target.id==='t_n')hint();if(e.target.id==='fx_in'){fxFiles(e.target.files);e.target.value='';}if(e.target.id==='fx_card'){FX.card=e.target.value;fxSave();}if(e.target.id==='bk_f'&&e.target.files[0]){e.target.files[0].text().then(function(t){var ta=document.getElementById('bk_t');if(ta)ta.value=t.trim();toast('Arquivo carregado: toque em Restaurar');});}});
 document.addEventListener('keydown',function(e){if(e.key==='Escape'&&MD)closeM();if(e.key==='Enter'&&MD&&e.target.tagName==='INPUT'){var b=$('#modal .acts .btn');if(b){e.preventDefault();b.click();}}});
 window.addEventListener('hashchange',function(){var h=location.hash.slice(1);if(h&&h!==S.view&&VIEWS.some(function(v){return v[0]===h;})){S.view=h;render();}});
 
