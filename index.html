@@ -94,6 +94,7 @@ select{appearance:none;-webkit-appearance:none;padding-right:36px;background-ima
 .bar i{display:block;height:100%;border-radius:99px;background:var(--grad)}
 .bar.over i{background:linear-gradient(90deg,#f2b84b,#ff5c7a)}
 .bar.done i{background:var(--cyan)}
+.bar.free i{background:linear-gradient(90deg,#8f7cff,#2de2e6)}
 .alert{border-radius:16px;padding:12px 14px;margin-bottom:10px;font-size:14px;line-height:1.45;border:1px solid}
 .alert.w{border-color:rgba(242,184,75,.45);background:rgba(242,184,75,.07)}
 .alert.b{border-color:rgba(255,92,122,.5);background:rgba(255,92,122,.08)}
@@ -439,15 +440,18 @@ function viewHoje(C){
 }
 function baseCard(){if(S.p.noBase||FX.done.parc||!S.p.cards.length)return '';return '<div class="card" style="border-color:rgba(255,211,110,.45)"><div class="ch"><h2>Monte sua base</h2><button class="ghost sm" data-a="fxhide">Agora não</button></div><p class="sub">Envie a última fatura de cada cartão: o app lança sozinho as parcelas que ainda faltam, sugere o orçamento e mostra quanto você gasta por ano.</p><button class="btn" style="margin-top:12px;width:100%" data-a="go" data-v="fat">Enviar fatura</button></div>';}
 function budgetCard(C){
-  var c=cycleOf(S.p,C.today),left=c.e-C.today+1,rows='',tb=0,ts=0;
-  S.p.cats.forEach(function(ct){var sp=spentCat(C.txs,ct.id,c);if(!(ct.budget>0)&&!sp)return;tb+=ct.budget||0;ts+=sp;
-    var rest=r2((ct.budget||0)-sp),over=ct.budget>0&&rest<0;
-    rows+='<div class="li" style="display:block"><div class="row" style="margin-bottom:7px"><b style="font-size:14.5px">'+esc(ct.name)+'</b><span class="sp"></span><span class="num" style="font-size:13px">'+R0(sp)+(ct.budget>0?' de '+R0(ct.budget):'')+'</span></div>'+
-      (ct.budget>0?bar(sp/ct.budget,over?'over':'')+'<div class="note" style="margin-top:5px">'+(over?'<span class="neg">Passou '+R0(-rest)+'</span> — o excesso sai da folga':'Resta '+R0(rest)+' · '+R0(rest/Math.max(1,left))+' por dia')+'</div>':'<div class="note">sem orçamento definido</div>')+'</div>';});
-  if(!rows)rows='<p class="empty">Defina quanto quer gastar por categoria em Você → Orçamento.</p>';
+  var c=cycleOf(S.p,C.today),left=c.e-C.today+1,rows='',tb=0,ts=0,sp={};
+  S.p.cats.forEach(function(ct){sp[ct.id]=spentCat(C.txs,ct.id,c);ts+=sp[ct.id];tb+=+ct.budget||0;});
+  S.p.cats.forEach(function(ct){var s=sp[ct.id],lim=+ct.budget>0,rest=r2((+ct.budget||0)-s),over=lim&&rest<0;
+    var b,n;
+    if(lim){b=bar(s/ct.budget,over?'over':'');n=over?'<span class="neg">Passou '+R0(-rest)+'</span> — o excesso sai da folga':'Resta '+R0(rest)+' · '+R0(rest/Math.max(1,left))+' por dia';}
+    else{b=bar(ts>0?s/ts:0,'free');n=s>0?'Sem limite · '+Math.round(s/Math.max(1,ts)*100)+'% do que você gastou no ciclo':'Sem limite · nada gasto neste ciclo';}
+    rows+='<div class="li" style="display:block"><div class="row" style="margin-bottom:7px"><b style="font-size:14.5px">'+esc(ct.name)+'</b><span class="sp"></span><span class="num" style="font-size:13px">'+R0(s)+(lim?' de '+R0(ct.budget):'')+'</span></div>'+b+'<div class="note" style="margin-top:5px">'+n+'</div></div>';});
+  if(!rows)rows='<p class="empty">Crie categorias e defina quanto quer gastar em Você → Orçamento.</p>';
   return '<div class="card"><div class="ch"><h2>Orçamento do ciclo</h2><span class="pill">'+brs(c.s)+' a '+brs(c.e)+' · '+left+' dia'+(left===1?'':'s')+'</span></div><div class="list">'+rows+'</div>'+
-    (tb>0?'<div class="row" style="margin-top:10px;border-top:1px solid var(--line);padding-top:10px"><b>Total</b><span class="sp"></span><span class="num">'+R0(ts)+' de '+R0(tb)+'</span></div>':'')+'</div>';
+    '<div class="row" style="margin-top:10px;border-top:1px solid var(--line);padding-top:10px"><b>Total</b><span class="sp"></span><span class="num">'+R0(ts)+' gasto'+(tb>0?' · limites somam '+R0(tb):'')+'</span></div></div>';
 }
+
 function itemRow(x,C){
   var late=x.n<C.today,today=x.n===C.today,pill=late?'<span class="pill w">atrasada</span>':(today?'<span class="pill c">hoje</span>':''),
     act=x.auto?'':'<button class="ghost sm" data-a="pay" data-k="'+esc(x.key)+'">'+(x.amt>0?'Caiu':'Paguei')+'</button>';
