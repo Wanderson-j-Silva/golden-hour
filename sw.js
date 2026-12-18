@@ -1,5 +1,5 @@
 /* Funciona offline: tenta a rede primeiro e, sem internet, usa a última cópia guardada. */
-var C = 'goldenhour-v2';
+var C = 'goldenhour-v3';
 self.addEventListener('install', function (e) {
   self.skipWaiting();
   e.waitUntil(caches.open(C).then(function (c) {
