@@ -172,6 +172,7 @@ tr.mdr td{padding:4px 0 14px!important;background:transparent;white-space:normal
 .md .dg{padding:6px 0;border-bottom:1px dashed var(--line)}.md .dg:last-child{border-bottom:0}.md .dg .row.note{padding-left:8px;font-size:12.5px}
 .chips.fq{margin-bottom:2px}.chips.fq .chip{font-size:12.5px}
 em.k{font-style:normal;font-weight:700;color:var(--bone)}
+label.tog{display:flex;gap:10px;align-items:flex-start;font-size:13px;color:var(--dim);cursor:pointer}label.tog input{width:20px;height:20px;flex:none;margin-top:1px;accent-color:#ffd36e}
 </style>
 </head>
 <body>
@@ -264,10 +265,12 @@ function schedule(P,txs,from,to){
 }
 
 /* gastos que ainda vão acontecer pelo orçamento (o que resta do ciclo atual e os ciclos seguintes) */
-function spentCat(txs,cat,c){var s=0;txs.forEach(function(t){if(!t.inc&&t.cat===cat){var n=pn(t.d);if(n>=c.s&&n<=c.e)s+=t.amt;}});return r2(s);}
+/* data que conta no orçamento: a da compra, ou a escolhida (ex.: comprar hoje e contar no ciclo do mês que vem) */
+function bnOf(t){return pn(t.bd||t.d);}
+function spentCat(txs,cat,c){var s=0;txs.forEach(function(t){if(!t.inc&&t.cat===cat){var n=bnOf(t);if(n>=c.s&&n<=c.e)s+=t.amt;}});return r2(s);}
 /* o "colchão" do ciclo (ex.: livre do mês) cobre o que passa das outras categorias e os gastos sem limite */
 function bufCat(P){for(var i=0;i<P.cats.length;i++)if(P.cats[i].buffer&&+P.cats[i].budget>0)return P.cats[i];return null;}
-function bufExtra(P,txs,c,from){var x=0;P.cats.forEach(function(ct){if(ct.buffer)return;var s=0;txs.forEach(function(t){if(!t.inc&&t.cat===ct.id){var n=pn(t.d);if(n>=(from||c.s)&&n<=c.e)s+=t.amt;}});x+=(+ct.budget>0)?Math.max(0,s-ct.budget):s;});return r2(x);}
+function bufExtra(P,txs,c,from){var x=0;P.cats.forEach(function(ct){if(ct.buffer)return;var s=0;txs.forEach(function(t){if(!t.inc&&t.cat===ct.id){var n=bnOf(t);if(n>=(from||c.s)&&n<=c.e)s+=t.amt;}});x+=(+ct.budget>0)?Math.max(0,s-ct.budget):s;});return r2(x);}
 function virtual(P,txs,today,to){
   var o=[],c=cycleOf(P,today),first=true,cash=pn(P.cash.date);
   while(c.s<=to){
@@ -275,8 +278,8 @@ function virtual(P,txs,today,to){
       if(first){var pre=c.s<cash&&txs.some(function(t){var n=pn(t.d);return !t.inc&&t.cat!=='antes'&&n>=c.s&&n<cash;});
         /* quem já anotou gastos do ciclo antes do saldo usa o orçamento cheio; quem começou agora tem o ciclo proporcional */
         var st=pre?c.s:Math.max(c.s,cash),eff=(c.s<cash&&!pre)?ct.budget*(c.e-cash+1)/len:ct.budget,sp=0;
-        txs.forEach(function(t){if(!t.inc&&t.cat===ct.id){var n=pn(t.d);if(n>=st&&n<=c.e)sp+=t.amt;}});if(ct.buffer)sp+=bufExtra(P,txs,c,st);v=Math.max(0,r2(eff-sp));}
-      else v=ct.budget;
+        txs.forEach(function(t){if(!t.inc&&t.cat===ct.id){var n=bnOf(t);if(n>=st&&n<=c.e)sp+=t.amt;}});if(ct.buffer)sp+=bufExtra(P,txs,c,st);v=Math.max(0,r2(eff-sp));}
+      else{/* ciclos futuros: desconta o que já foi lançado para eles */var sf=spentCat(txs,ct.id,c)+(ct.buffer?bufExtra(P,txs,c):0);v=Math.max(0,r2(ct.budget-sf));}
       if(v<=0)return;var card=payCard(P,ct.pay);
       if(card){/* gasto aos poucos no cartão: cada dia cai na fatura do seu fechamento */
         var byDue={};if(ct.lump){var dl=first?from:payDay(P,c);byDue[dueFor(card,dl)]=v;}else{var nd0=c.e-from+1;for(var n0=from;n0<=c.e;n0++){var dd0=dueFor(card,n0);byDue[dd0]=(byDue[dd0]||0)+v/nd0;}}
@@ -655,6 +658,7 @@ function txHtml(){
     '<div><div class="lbl" style="margin-bottom:8px">'+(t.inc?'Entrou em':'Pagou com')+'</div><div class="chips">'+pays.filter(function(p){return !t.inc||p[0].indexOf('c:')<0;}).map(function(p){return '<button type="button" class="chip '+(t.pay===p[0]?'on':'')+'" data-a="tpay" data-p="'+esc(p[0])+'">'+esc(p[1])+'</button>';}).join('')+'</div></div>'+
     '<div class="f2">'+fld('Data',inp('t_d',t.d,'type="date"'))+(isCard?fld('Parcelas','<select id="t_n">'+Array.from({length:24},function(_,i){return '<option value="'+(i+1)+'"'+((t.n||1)===i+1?' selected':'')+'>'+(i===0?'À vista':(i+1)+'x')+'</option>';}).join('')+'</select>'):'<div></div>')+'</div>'+
     fld('Descrição (opcional)',inp('t_desc',t.desc,'placeholder="Ex.: mercado do mês" maxlength="60"'))+
+    (t.inc?'':(function(){var cy=cycleOf(S.p,pn(t.d||iso(todayN()))),nx=cycleOf(S.p,cy.e+1);return '<label class="tog"><input type="checkbox" id="t_bd"'+(t.bd?' checked':'')+'><span>Contar no orçamento do próximo ciclo ('+brs(nx.s)+' a '+brs(nx.e)+'). O pagamento continua na data e na fatura certas.</span></label>';})())+
     (isCard?'<p class="note" id="t_hint"></p>':'')+
     '</div><div class="acts">'+(MD.ed?'<button class="ghost danger" data-a="tdel">Excluir</button>':'<button class="ghost" data-a="close">Cancelar</button>')+'<button class="btn" data-a="tsave">Salvar</button></div>';
 }
@@ -666,13 +670,13 @@ function catNew(){var q=val('t_q').trim();if(!q){var i=document.getElementById('
   var ex=S.p.cats.filter(function(c){return nrm(c.name)===nrm(q);})[0];txSync();
   if(ex)MD.t.cat=ex.id;else{var nm=q.charAt(0).toUpperCase()+q.slice(1,30),c={id:uid(),name:nm,budget:0,pay:MD.t.pay||'pix'};S.p.cats.push(c);saveP();MD.t.cat=c.id;toast('Categoria "'+nm+'" criada');}
   txRe();}
-function txSync(){var t=MD.t;t.amt=num(val('t_amt'))||t.amt;if(val('t_amt')==='')t.amt='';t.d=val('t_d')||t.d;t.desc=val('t_desc');var n=document.getElementById('t_n');if(n)t.n=+n.value;}
+function txSync(){var t=MD.t;t.amt=num(val('t_amt'))||t.amt;if(val('t_amt')==='')t.amt='';t.d=val('t_d')||t.d;t.desc=val('t_desc');var bd=document.getElementById('t_bd');if(bd)t.bd=bd.checked?iso(cycleOf(S.p,cycleOf(S.p,pn(t.d)).e+1).s):'';var n=document.getElementById('t_n');if(n)t.n=+n.value;}
 function txRe(){txSync();$('#modal .dlg').innerHTML=txHtml();hint();}
 function hint(){var h=document.getElementById('t_hint');if(!h)return;var t=MD.t,c=payCard(S.p,t.pay);if(!c)return;var d=dueFor(c,pn(val('t_d')||t.d)),n=+val('t_n')||1;h.textContent='Cai na fatura que vence em '+br(d)+(n>1?' e segue até '+br(shiftDue(c,d,n-1)):'')+'.';}
 function txSave(){
   txSync();var t=MD.t,a=num(val('t_amt'));if(!(a>0)){toast('Digite o valor');return;}
   if(!t.d||!isFinite(pn(t.d))){toast('Confira a data');return;}
-  var o={d:t.d,desc:String(t.desc||'').trim(),cat:t.inc?'entrada':t.cat,amt:r2(a),pay:t.pay,n:payCard(S.p,t.pay)&&!t.inc?(t.n||1):1,inc:!!t.inc};
+  var o={d:t.d,desc:String(t.desc||'').trim(),cat:t.inc?'entrada':t.cat,amt:r2(a),pay:t.pay,n:payCard(S.p,t.pay)&&!t.inc?(t.n||1):1,inc:!!t.inc};if(t.bd&&!t.inc)o.bd=t.bd;
   if(MD.ed){var old=findTx(MD.t.id);o.id=old.id;o.ts=old.ts;o.x=old.x;delTx(old.id);addTx(o);toast('Lançamento atualizado');}
   else{if(MD.rmEv){var ev=S.p.events.filter(function(e){return e.id===MD.rmEv;})[0];S.p.events=S.p.events.filter(function(e){return e.id!==MD.rmEv;});if(ev)toast('Previsão "'+ev.name+'" trocada pela compra');}addTx(o);S.p.lastPay=t.pay;saveP();markDay(todayN());var k=iso(todayN()),c=(S.g.cnt=S.g.cnt||{})[k]||0;if(c<10){S.g.cnt[k]=c+1;award('tx:'+k+':'+c,5,'Gasto anotado');}else toast('Anotado');
     if(S.g.zero[k]){delete S.g.zero[k];saveG();}}
