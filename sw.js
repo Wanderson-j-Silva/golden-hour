@@ -1,5 +1,5 @@
-/* Funciona offline: tenta a rede primeiro e, sem internet, usa a última cópia guardada. */
-var C = 'goldenhour-v5';
+/* Funciona offline: tenta a rede primeiro e, sem internet (ou com ela lenta demais), usa a última cópia guardada. */
+var C = 'goldenhour-v6';
 self.addEventListener('install', function (e) {
   self.skipWaiting();
   e.waitUntil(caches.open(C).then(function (c) {
@@ -12,12 +12,17 @@ self.addEventListener('activate', function (e) {
   }).then(function () { return self.clients.claim(); }));
 });
 self.addEventListener('fetch', function (e) {
-  if (e.request.method !== 'GET') return;
-  e.respondWith(fetch(e.request).then(function (r) {
-    var cp = r.clone();
-    caches.open(C).then(function (c) { c.put(e.request, cp); });
+  if (e.request.method !== 'GET' || new URL(e.request.url).origin !== self.location.origin) return;
+  var net = fetch(e.request).then(function (r) {
+    if (r.ok) { var cp = r.clone(); e.waitUntil(caches.open(C).then(function (c) { return c.put(e.request, cp); })); }
     return r;
-  }).catch(function () {
-    return caches.match(e.request).then(function (r) { return r || caches.match('index.html'); });
-  }));
+  });
+  function saved() {
+    return caches.match(e.request, { ignoreSearch: true }).then(function (r) {
+      return r || (e.request.mode === 'navigate' ? caches.match('index.html') : undefined);
+    });
+  }
+  /* rede ruim: depois de 4 s mostra a cópia guardada, se houver */
+  var slow = new Promise(function (ok) { setTimeout(function () { saved().then(function (r) { if (r) ok(r); }); }, 4000); });
+  e.respondWith(Promise.race([net, slow]).catch(function () { return saved().then(function (r) { return r || Response.error(); }); }));
 });
