@@ -138,3 +138,9 @@ test('todas as telas abrem com e sem valores ocultos', () => {
   a.addTx({ d: '2026-06-10', cat: 'mercado', amt: 50, pay: 'c:nu', n: 2 });
   for (const h of [false, true]) for (const v of ['hoje', 'ext', 'proj', 'metas', 'fat', 'voce']) { a.HIDE = h; a.S.view = v; a.render(); assert.doesNotMatch(a.els.app.innerHTML, /undefined|NaN|Infinity/, v); }
 });
+test('contas marcadas como pagas aparecem nos últimos lançamentos', () => {
+  const a = app(); a.start({ bills: [{ id: 'n', name: 'Internet', amount: 99, day: 20 }], events: [{ id: 'e', name: 'Restituição', amt: 300, date: '2026-06-09' }], debts: [{ id: 'd', kind: 'parc', name: 'Empréstimo', inst: 50, n: 5, first: '2026-06-15' }] });
+  a.S.p.paid = { 'b:n:2026-06': { ts: 3, amt: 101 }, 'e:e': { ts: 2 }, 'd:d:0': { ts: 1 }, 'b:apagada:2026-06': { ts: 4 } };
+  eq(JSON.stringify(a.paidRows().map(r => [r.lab, r.amt, r.inc, a.iso(r.d)])), JSON.stringify([['Internet', 101, false, '2026-06-20'], ['Restituição', 300, true, '2026-06-09'], ['Empréstimo 1/5', 50, false, '2026-06-15']]));
+  a.render(); assert.match(a.els.app.innerHTML, /Conta paga · 20\/06/);
+});

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Golden Hour</title>
-<meta name="claude:search" content="Golden Hour é um app de finanças pessoais em estilo de jogo: anote gastos em dois toques, acompanhe o orçamento por ciclo do cartão, veja a projeção do saldo dia a dia e o dia mais apertado, controle dívidas e metas e ganhe XP e missões semanais. Visual escuro com degradê verde-menta e dourado. Parecido com um controle financeiro, planner de orçamento ou app de fluxo de caixa.">
+<meta name="claude:search" content="Golden Hour é um app de finanças pessoais em estilo de jogo: anote gastos em dois toques, acompanhe o orçamento por ciclo do cartão, busque no extrato e compare com o ciclo passado, veja a projeção do saldo dia a dia e o dia mais apertado, controle dívidas e metas e ganhe XP e missões semanais. Visual escuro com azul-noite com degradê dourado e pêssego. Parecido com um controle financeiro, planner de orçamento ou app de fluxo de caixa.">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-180.png">
@@ -579,12 +579,27 @@ function zeroCard(){return '';}
 function missionCard(C){
   var ms=weekMissions(C),w=weekStart(C.today);
   return '<div class="card"><div class="ch"><h2>Missões da semana</h2><span class="pill">até dom '+brs(w+6)+'</span></div>'+ms.map(function(x){var m=x.m,pv=m.money?R0(Math.min(x.v,m.goal))+' de '+R0(m.goal):Math.min(x.v,m.goal)+' de '+m.goal;
-    return '<div class="ms '+(x.ok?'ok':'')+'"><div class="ck">'+(x.ok?'✓':'')+'</div><div class="t"><b>'+m.t+'</b><span>'+m.s+' · '+pv+'</span></div><span class="xpb">+'+m.xp+' XP</span></div>';}).join('')+zeroBtn(C)+'</div>';
+    var act='';if(!x.ok){var g0=S.p.goals[0],td=iso(todayN());
+      if(x.id==='check')act='<button class="btn sm" data-a="bal">Conferir agora</button>';
+      else if(x.id==='save')act=g0?'<button class="btn sm" data-a="gadd" data-id="'+esc(g0.id)+'">Guardei</button>':'<button class="btn sm" data-a="gnew">Criar meta</button>';
+      else if(x.id==='zero2')act=S.g.zero[td]?'':(spentToday(C)?'<span class="note">Hoje teve gasto: marque num dia sem gastos</span>':'<button class="btn sm" data-a="zero">Hoje não gastei</button>');
+      else if(x.id==='reg5')act=S.g.days[td]?'<span class="note">Hoje já contou</span>':'<button class="btn sm" data-a="add">Anotar gasto</button>';
+      else if(x.id==='pay')act='<button class="btn sm" data-a="gopend">Ver contas</button>';}
+    return '<div class="ms '+(x.ok?'ok':'')+'"><div class="ck">'+(x.ok?'✓':'')+'</div><div class="t"><b>'+m.t+'</b><span>'+m.s+' · '+pv+'</span>'+(act?'<div style="margin-top:8px">'+act+'</div>':'')+'</div><span class="xpb">+'+m.xp+' XP</span></div>';}).join('')+(ms.some(function(x){return x.id==='zero2';})?'':zeroBtn(C))+'<p class="note" style="margin-top:10px">Missões contam o que você faz aqui no app: toque no botão de cada uma.</p></div>';
 }
 function txRow(t){return '<div class="li" role="button" tabindex="0" data-a="edtx" data-id="'+esc(t.id)+'"><div class="dot">'+p2(ymd(pn(t.d))[2])+'</div><div class="t"><b>'+esc(t.desc||catName(t.cat))+'</b><span>'+esc(t.inc?'Entrada':catName(t.cat))+' · '+esc(payName(t.pay))+(t.n>1?' · '+t.n+'x':'')+' · '+brs(pn(t.d))+(t.bd?' · conta no próximo ciclo':'')+'</span></div><div class="a '+(t.inc?'pos':'')+'">'+(t.inc?'+ ':'')+R(t.amt)+'</div></div>';}
+/* contas pagas e entradas recebidas pelo botão "Paguei/Recebi" também aparecem nos lançamentos */
+function paidRows(){var P=S.p,o=[];Object.keys(P.paid||{}).forEach(function(k){var mk=P.paid[k],a=k.split(':'),r=null;
+  if(a[0]==='e'){var e=P.events.filter(function(x){return x.id===a[1];})[0];if(e){var y=a[2]?+a[2]:0,dd=pn(e.date);if(y){var q=ymd(dd);dd=cd(y,q[1],q[2]);}r={lab:e.name,inc:e.amt>0,d:dd,amt:mk.amt!=null?mk.amt:Math.abs(e.amt)};}}
+  else if(a[0]==='b'){var b=P.bills.filter(function(x){return x.id===a[1];})[0];if(b&&a[2]){var mm=a[2].split('-');r={lab:b.name,inc:false,d:cd(+mm[0],+mm[1],b.day||10),amt:mk.amt!=null?mk.amt:b.amount};}}
+  else if(a[0]==='c'){var c=cardById(P,a[1]);if(c&&a[2])r={lab:'Fatura '+c.name,inc:false,d:pn(a[2]),amt:mk.amt||0};}
+  else if(a[0]==='p'){var dt=P.debts.filter(function(x){return x.id===a[1];})[0];if(dt){var pp=(dt.pays||[]).filter(function(x){return x.id===a[2];})[0];if(pp)r={lab:dt.name+' (pagamento)',inc:false,d:pn(pp.date),amt:mk.amt!=null?mk.amt:pp.amt};}}
+  else if(a[0]==='d'){var dp=P.debts.filter(function(x){return x.id===a[1];})[0];if(dp&&dp.kind==='parc'){var f=ymd(pn(dp.first)),z=addM(f[0],f[1],+a[2]);r={lab:dp.name+' '+(+a[2]+1)+'/'+dp.n,inc:false,d:cd(z[0],z[1],f[2]),amt:mk.amt!=null?mk.amt:dp.inst};}}
+  if(r&&isFinite(r.d)){r.ts=mk.ts||0;r.paid=1;o.push(r);}});return o;}
+function paidRow(t){return '<div class="li"><div class="dot">'+p2(ymd(t.d)[2])+'</div><div class="t"><b>'+esc(t.lab)+'</b><span>'+(t.inc?'Entrada recebida':'Conta paga')+' · '+brs(t.d)+'</span></div><div class="a '+(t.inc?'pos':'')+'">'+(t.inc?'+ ':'')+R(t.amt)+'</div></div>';}
 function recentCard(C){
-  var l=C.txs.slice().sort(function(a,b){return (b.ts||0)-(a.ts||0);}).slice(0,5);
-  return '<div class="card"><div class="ch"><h2>Últimos lançamentos</h2><button class="ghost sm" data-a="go" data-v="ext">Ver todos</button></div><div class="list">'+(l.length?l.map(txRow).join(''):'<p class="empty">Toque no + para anotar o primeiro gasto. Leva dois toques.</p>')+'</div></div>';
+  var l=C.txs.concat(paidRows()).sort(function(a,b){return (b.ts||0)-(a.ts||0);}).slice(0,8);
+  return '<div class="card"><div class="ch"><h2>Últimos lançamentos</h2><button class="ghost sm" data-a="go" data-v="ext">Ver todos</button></div><div class="list">'+(l.length?l.map(function(t){return t.paid?paidRow(t):txRow(t);}).join(''):'<p class="empty">Toque no + para anotar o primeiro gasto. Leva dois toques.</p>')+'</div></div>';
 }
 
 /* ---------- EXTRATO: busca, filtros e comparação entre ciclos ---------- */
@@ -1369,7 +1384,7 @@ document.addEventListener('click',function(e){
     case 'close':closeM();break;
     case 'pay':payModal(el.dataset.k);break;
     case 'psave':paySave();break;
-    case 'bal':balModal();break;
+    case 'bal':balModal();break;case 'gopend':S.view='hoje';render();var pe=document.querySelector('[data-a=pay]');if(pe)pe.scrollIntoView({behavior:'smooth',block:'center'});break;
     case 'bsave':balSave();break;
     case 'zero':var k=iso(todayN());S.g.zero[k]=1;S.g.days[k]=1;saveG();award('z:'+k,10,'Dia sem gastos');render();break;
     case 'eprof':profModal();break;case 'pfsave':profSave();break;
